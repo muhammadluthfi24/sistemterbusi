@@ -1,0 +1,164 @@
+Api gateway jwt demo · HTML
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Demo Sederhana: API Gateway + JWT</title>
+<style>
+  body {
+    font-family: system-ui, sans-serif;
+    max-width: 600px;
+    margin: 40px auto;
+    padding: 0 20px;
+    background: #f5f6fa;
+    color: #2d2d2d;
+  }
+  h1 { font-size: 1.4rem; }
+  .card {
+    background: #fff;
+    border-radius: 10px;
+    padding: 20px;
+    margin-bottom: 16px;
+    box-shadow: 0 1px 4px rgba(0,0,0,0.08);
+  }
+  input, button {
+    padding: 8px 12px;
+    border-radius: 6px;
+    border: 1px solid #ccc;
+    font-size: 1rem;
+  }
+  button {
+    background: #4154f1;
+    color: #fff;
+    border: none;
+    cursor: pointer;
+    margin-left: 8px;
+  }
+  button:hover { background: #2f3fd1; }
+  pre {
+    background: #eef0fb;
+    padding: 10px;
+    border-radius: 6px;
+    overflow-x: auto;
+    font-size: 0.85rem;
+    word-break: break-all;
+  }
+  .ok { color: #1a7d36; font-weight: bold; }
+  .err { color: #c0392b; font-weight: bold; }
+</style>
+</head>
+<body>
+ 
+<h1>🔐 Demo: API Gateway dengan JWT (sederhana)</h1>
+ 
+<div class="card">
+  <h3>1. Login (dapatkan JWT)</h3>
+  <input id="username" placeholder="username" value="luthfi">
+  <input id="password" type="password" placeholder="password" value="1234">
+  <button onclick="login()">Login</button>
+  <p>Token JWT:</p>
+  <pre id="tokenBox">(belum ada token)</pre>
+</div>
+ 
+<div class="card">
+  <h3>2. Akses Resource lewat "API Gateway"</h3>
+  <button onclick="accessResource()">Akses /api/data</button>
+  <p id="result"></p>
+</div>
+ 
+<script>
+// ===== Fungsi bantu: base64url encode =====
+function base64url(obj) {
+  return btoa(JSON.stringify(obj))
+    .replace(/\+/g, '-')
+    .replace(/\//g, '_')
+    .replace(/=+$/, '');
+}
+ 
+// "Secret" rahasia gateway (di dunia nyata disimpan aman di server)
+const SECRET = "rahasia-super-aman";
+ 
+// Membuat signature sederhana (HANYA untuk simulasi, bukan kriptografi asli)
+function simpleSign(data, secret) {
+  let hash = 0;
+  const str = data + secret;
+  for (let i = 0; i < str.length; i++) {
+    hash = (hash << 5) - hash + str.charCodeAt(i);
+    hash |= 0;
+  }
+  return Math.abs(hash).toString(16);
+}
+ 
+let currentToken = null;
+ 
+// ===== 1. LOGIN -> generate JWT =====
+function login() {
+  const username = document.getElementById('username').value;
+  const password = document.getElementById('password').value;
+ 
+  // Validasi sederhana
+  if (!(username === "luthfi" && password === "1234")) {
+    document.getElementById('tokenBox').textContent = "Login gagal: username/password salah";
+    currentToken = null;
+    return;
+  }
+ 
+  const header = { alg: "HS256", typ: "JWT" };
+  const payload = {
+    sub: username,
+    role: "user",
+    exp: Math.floor(Date.now() / 1000) + 60 // berlaku 60 detik
+  };
+ 
+  const headerEnc = base64url(header);
+  const payloadEnc = base64url(payload);
+  const signature = simpleSign(headerEnc + "." + payloadEnc, SECRET);
+ 
+  currentToken = `${headerEnc}.${payloadEnc}.${signature}`;
+  document.getElementById('tokenBox').textContent = currentToken;
+  document.getElementById('result').innerHTML = "";
+}
+ 
+// ===== 2. GATEWAY: verifikasi JWT sebelum kasih akses =====
+function gatewayVerify(token) {
+  if (!token) return { valid: false, reason: "Tidak ada token (header Authorization kosong)" };
+ 
+  const parts = token.split(".");
+  if (parts.length !== 3) return { valid: false, reason: "Format token tidak valid" };
+ 
+  const [headerEnc, payloadEnc, signature] = parts;
+ 
+  // Cek signature
+  const expectedSig = simpleSign(headerEnc + "." + payloadEnc, SECRET);
+  if (signature !== expectedSig) {
+    return { valid: false, reason: "Signature tidak cocok (token dipalsukan?)" };
+  }
+ 
+  // Decode payload, cek expiry
+  const payload = JSON.parse(atob(payloadEnc.replace(/-/g, '+').replace(/_/g, '/')));
+  if (payload.exp < Math.floor(Date.now() / 1000)) {
+    return { valid: false, reason: "Token sudah expired" };
+  }
+ 
+  return { valid: true, user: payload.sub };
+}
+ 
+// ===== Simulasi akses resource lewat gateway =====
+function accessResource() {
+  // Di dunia nyata: fetch('/api/data', {headers:{Authorization:'Bearer '+token}})
+  const check = gatewayVerify(currentToken);
+ 
+  const resultEl = document.getElementById('result');
+  if (check.valid) {
+    resultEl.innerHTML = `<span class="ok">✅ Gateway: Akses diizinkan!</span><br>
+      Data rahasia untuk user "<b>${check.user}</b>": <i>Saldo akun Anda: Rp 1.000.000</i>`;
+  } else {
+    resultEl.innerHTML = `<span class="err">❌ Gateway: Akses ditolak.</span><br>Alasan: ${check.reason}`;
+  }
+}
+</script>
+ 
+</body>
+</html>
+ 
